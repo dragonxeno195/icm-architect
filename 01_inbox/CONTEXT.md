@@ -8,7 +8,7 @@ One job: receive and preserve untouched raw audio and video source files enterin
 ## Process
 1. Read-only for agents: inspect metadata (e.g., `ffprobe`), duration, codec, and sample rate without altering files.
 2. **Never delete, rename, or overwrite raw files in `01_inbox/`.**
-3. All heavy media files remain untracked by Git; only `.gitkeep` and `CONTEXT.md` are tracked.
+3. Track individual clip metadata in [INDEX.md](INDEX.md) (committed in Git) while heavy media files remain gitignored alongside `.gitkeep` and `CONTEXT.md`.
 
 ## Exits (Outputs)
 - Verified source file paths passed as read-only inputs to [../02_stems/CONTEXT.md](../02_stems/CONTEXT.md) or [../03_beats/CONTEXT.md](../03_beats/CONTEXT.md).
