@@ -46,6 +46,15 @@ The `icm-architect` skill files ([SKILL.md](SKILL.md), [README.md](README.md), [
     ```bash
     python3 _tools/fetch_media.py --url "https://www.youtube.com/watch?v=<id>" --section "*00:01:00-00:06:00" --audio-only
     ```
+- [**`_tools/trim_media.py`**](_tools/trim_media.py) — Losslessly trims a clip inside `01_inbox/` via `/usr/bin/ffmpeg` (`-ss` before `-i`, `-c copy`, `-n` never overwrite), writing `<stem><suffix><ext>` and optionally updating [01\_inbox/INDEX.md](01_inbox/INDEX.md) via `--note`.
+  - Trim from `--start` to `--end`:
+    ```bash
+    python3 _tools/trim_media.py --input "01_inbox/<clip>.mp3" --start 00:02:00 --end 00:04:00 --note "trimmed highlight"
+    ```
+  - Trim from `--start` for a fixed `--duration`:
+    ```bash
+    python3 _tools/trim_media.py --input "01_inbox/<clip>.mp4" --start 120 --duration 1m --suffix _hook
+    ```
 
 ## Boundaries & Gates
 - **Raw protection:** Files in `01_inbox/` are immutable source inputs—never delete or overwrite them.

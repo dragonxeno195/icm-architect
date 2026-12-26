@@ -46,5 +46,28 @@ Downloads YouTube or Twitch media into `01_inbox/` via `.venv/bin/yt-dlp` and `f
   python3 _tools/fetch_media.py --url "https://www.twitch.tv/videos/<id>" --section "*00:10:00-00:15:00" --audio-only
   ```
 
+### `trim_media.py`
+Losslessly trims a raw clip inside `01_inbox/` using `/usr/bin/ffmpeg` (`-ss` before `-i`, `-c copy`, `-n` never overwrite), writing `<stem><suffix><ext>` alongside the original without altering raw inputs.
+
+- **Flags:**
+  - `--input <PATH>` (required): path to a file inside `01_inbox/`
+  - `--start <TS>` (optional): timestamp to cut from (`00:02:00`, `120`, `2m`)
+  - `--end <TS>` (optional): end timestamp in the source file (`-to`); mutually exclusive with `--duration`
+  - `--duration <LEN>` (optional): length to keep after `--start` (`60`, `1m`, `00:01:00`), passed as `-t`; mutually exclusive with `--end`
+  - `--suffix <STR>` (default `_trim`): output filename suffix inside `01_inbox/`
+  - `--note <TEXT>` (optional): appends or updates the description for the trimmed file in [../01\_inbox/INDEX.md](../01_inbox/INDEX.md)
+- **Logs:** Writes `ffmpeg` output to `logs/trim_media_<YYYYMMDD_HHMMSS>.log`.
+- **Examples (run from `/home/aiagent/workspace`):**
+  ```bash
+  # Keep 00:02:00 through 00:04:00 and log note in 01_inbox/INDEX.md
+  python3 _tools/trim_media.py --input "01_inbox/<clip>.mp3" --start 00:02:00 --end 00:04:00 --note "clean segment"
+
+  # Skip the first 120s and keep the next 1 minute with a custom suffix
+  python3 _tools/trim_media.py --input "01_inbox/<clip>.mp4" --start 120 --duration 1m --suffix _hook
+
+  # Drop the first 45s and keep everything through the end of the clip
+  python3 _tools/trim_media.py --input "01_inbox/<clip>.mp3" --start 45
+  ```
+
 ## Check
 Human approval is required before creating, modifying, or deleting any script in `_tools/` (unless an explicit override tag is provided).
