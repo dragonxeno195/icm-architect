@@ -24,6 +24,7 @@ Downloads YouTube or Twitch media into `01_inbox/` via `.venv/bin/yt-dlp` and `f
   - `--audio-only`: extract best-quality MP3 (`-x --audio-format mp3 --audio-quality 0`)
   - `--duration <LEN>` (optional): timed live-stream capture (accepts seconds like `300`, units like `5m`, or `HH:MM:SS` like `00:05:00`); passes `--hls-use-mpegts --downloader ffmpeg --downloader-args "ffmpeg_i:-t <HH:MM:SS>"`
   - `--section <RANGE>` (optional): clip a finished VOD/video range via `--download-sections` (e.g. `*00:01:00-00:06:00`); mutually exclusive with `--duration`
+  - `--note <TEXT>` (optional): appends or updates the downloaded clip's row in [../01\_inbox/INDEX.md](../01_inbox/INDEX.md) using `Stream Date` from stream metadata
 - **Output template:** `01_inbox/%(uploader)s - %(title)s [%(id)s].%(ext)s`
 - **Logs:** Writes full command output to `logs/fetch_media_<YYYYMMDD_HHMMSS>.log`.
 - **Examples (run from `/home/aiagent/workspace`):**
@@ -34,8 +35,8 @@ Downloads YouTube or Twitch media into `01_inbox/` via `.venv/bin/yt-dlp` and `f
   # Explicit video mode
   python3 _tools/fetch_media.py --url "https://www.twitch.tv/videos/<id>" --video
 
-  # Best-quality MP3 audio only
-  python3 _tools/fetch_media.py --url "https://www.youtube.com/watch?v=<id>" --audio-only
+  # Best-quality MP3 audio only with automatic INDEX.md logging
+  python3 _tools/fetch_media.py --url "https://www.youtube.com/watch?v=<id>" --audio-only --note "highlight clip"
 
   # Timed live-stream capture (5 minutes, video or audio-only)
   python3 _tools/fetch_media.py --url "https://www.twitch.tv/<channel>" --duration 5m

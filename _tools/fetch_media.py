@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Download YouTube or Twitch media into 01_inbox/ without overwriting files.
 
-Supports full downloads, timed live-stream captures (--duration), and finished
-VOD section clipping (--section) using .venv/bin/yt-dlp and system ffmpeg.
+Supports full downloads, timed live-stream captures (--duration), finished VOD
+section clipping (--section), and automatic 01_inbox/INDEX.md logging (--note)
+using .venv/bin/yt-dlp and system ffmpeg.
 """
 
 from __future__ import annotations
@@ -21,9 +22,15 @@ from urllib.parse import urlparse
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 YTDLP_BIN = WORKSPACE_ROOT / ".venv" / "bin" / "yt-dlp"
 INBOX_DIR = WORKSPACE_ROOT / "01_inbox"
+INDEX_FILE = INBOX_DIR / "INDEX.md"
 LOGS_DIR = WORKSPACE_ROOT / "logs"
 OUTPUT_TEMPLATE = "01_inbox/%(uploader)s - %(title)s [%(id)s].%(ext)s"
 ALLOWED_DOMAINS = ("youtube.com", "youtu.be", "twitch.tv")
+META_PREFIX = "__AXIOM_META__"
+META_PRINT_TEMPLATE = (
+    f"after_move:{META_PREFIX}%(filepath)s\t%(uploader)s\t%(title)s\t"
+    "%(release_date)s\t%(upload_date)s"
+)
 
 _UNIT_DURATION_RE = re.compile(
     r"^(?:(?P<h>\d+)h)?(?:(?P<m>\d+)m)?(?:(?P<s>\d+)s)?$",
@@ -31,6 +38,7 @@ _UNIT_DURATION_RE = re.compile(
 )
 _HMS_DURATION_RE = re.compile(r"^(?P<h>\d+):(?P<m>\d{2}):(?P<s>\d{2})$")
 _MS_DURATION_RE = re.compile(r"^(?P<m>\d+):(?P<s>\d{2})$")
+_YYYYMMDD_RE = re.compile(r"^(\d{4})(\d{2})(\d{2})$")
 
 
 def validate_url(url: str) -> str:
@@ -129,6 +137,7 @@ def build_command(
     ffmpeg_path: str,
     duration: str | None = None,
     section: str | None = None,
+    emit_meta: bool = False,
 ) -> list[str]:
     """Build the yt-dlp command with non-overwrite protections."""
     if duration is not None and section is not None:
@@ -165,8 +174,139 @@ def build_command(
         validated_section = validate_section(section)
         cmd.extend(["--download-sections", validated_section])
 
+    if emit_meta:
+        cmd.extend(["--no-quiet", "--print", META_PRINT_TEMPLATE])
+
     cmd.extend(["--", url])
     return cmd
+
+
+def format_stream_date(
+    release_date: str | None,
+    upload_date: str | None,
+    fallback_date: str,
+) -> str:
+    """Convert yt-dlp release_date/upload_date (YYYYMMDD) to YYYY-MM-DD."""
+    for candidate in (release_date, upload_date):
+        if candidate and (match := _YYYYMMDD_RE.match(candidate.strip())):
+            return f"{match.group(1)}-{match.group(2)}-{match.group(3)}"
+    return fallback_date
+
+
+def format_streamer_title(uploader: str | None, title: str | None, fallback: str) -> str:
+    """Format 'Uploader — Title' cleanly for INDEX.md."""
+    clean = lambda s: " ".join(s.strip().splitlines()).replace("|", "/")
+    up = clean(uploader) if uploader and uploader.strip() not in {"", "NA"} else ""
+    ti = clean(title) if title and title.strip() not in {"", "NA"} else ""
+    if up and ti:
+        return f"{up} — {ti}"
+    return ti or up or clean(fallback)
+
+
+def format_capture_label(
+    audio_only: bool,
+    duration: str | None = None,
+    section: str | None = None,
+) -> str:
+    """Summarize capture flags for the Capture column in INDEX.md."""
+    mode = "`--audio-only` MP3" if audio_only else "`--video`"
+    if duration:
+        return f"`--duration {duration}` ({mode})"
+    if section:
+        return f"`--section {section}` ({mode})"
+    return mode
+
+
+def parse_meta_line(line: str) -> dict[str, str] | None:
+    """Parse a __AXIOM_META__ line emitted by yt-dlp --print."""
+    if not line.startswith(META_PREFIX):
+        return None
+    payload = line[len(META_PREFIX):].rstrip("\r\n")
+    parts = payload.split("\t")
+    if len(parts) < 5:
+        return None
+    return {
+        "filepath": parts[0],
+        "uploader": parts[1],
+        "title": parts[2],
+        "release_date": parts[3],
+        "upload_date": parts[4],
+    }
+
+
+def upsert_index_content(
+    content: str,
+    stream_date: str,
+    note: str,
+    streamer_title: str,
+    capture: str,
+    source_url: str,
+    filename: str,
+) -> str:
+    """Update an existing INDEX.md row for filename or append a new row.
+
+    Expected columns:
+    | Stream Date | Notes / Description | Streamer / Title | Capture | Source URL | File in 01_inbox/ |
+    """
+    clean_note = " ".join(note.strip().splitlines()).replace("|", "/")
+    clean_title = " ".join(streamer_title.strip().splitlines()).replace("|", "/")
+    target_token = f"`{filename}`"
+    lines = content.splitlines()
+
+    updated = False
+    new_lines: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("|") and stripped.endswith("|"):
+            cells = [c.strip() for c in stripped.strip("|").split("|")]
+            if len(cells) >= 6 and cells[5] == target_token:
+                cells[1] = clean_note
+                line = "| " + " | ".join(cells) + " |"
+                updated = True
+        new_lines.append(line)
+
+    if not updated:
+        row = (
+            f"| {stream_date} | {clean_note} | {clean_title} | "
+            f"{capture} | {source_url} | {target_token} |"
+        )
+        if not any(l.strip().startswith("| Stream Date |") for l in new_lines):
+            if new_lines and new_lines[-1].strip():
+                new_lines.append("")
+            new_lines.append(
+                "| Stream Date | Notes / Description | Streamer / Title | Capture | Source URL | File in 01_inbox/ |"
+            )
+            new_lines.append("|---|---|---|---|---|---|")
+        new_lines.append(row)
+
+    return "\n".join(new_lines) + "\n"
+
+
+def update_index_file(
+    stream_date: str,
+    note: str,
+    streamer_title: str,
+    capture: str,
+    source_url: str,
+    filename: str,
+    index_path: Path = INDEX_FILE,
+) -> None:
+    """Read and update 01_inbox/INDEX.md with the downloaded clip's metadata."""
+    existing = (
+        index_path.read_text(encoding="utf-8")
+        if index_path.is_file()
+        else "# 01_inbox Clip Index\n"
+    )
+    updated = upsert_index_content(
+        content=existing,
+        stream_date=stream_date,
+        note=note,
+        streamer_title=streamer_title,
+        capture=capture,
+        source_url=source_url,
+        filename=filename,
+    )
+    index_path.write_text(updated, encoding="utf-8")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -209,6 +349,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "--download-sections (e.g. '*00:01:00-00:06:00')."
         ),
     )
+    parser.add_argument(
+        "--note",
+        default=None,
+        help="Optional description to log automatically into 01_inbox/INDEX.md.",
+    )
     return parser.parse_args(argv)
 
 
@@ -230,13 +375,15 @@ def main(argv: list[str] | None = None) -> int:
             ffmpeg_path=ffmpeg_path,
             duration=normalized_duration,
             section=validated_section,
+            emit_meta=args.note is not None,
         )
     except (ValueError, FileNotFoundError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    now_utc = datetime.now(timezone.utc)
+    timestamp = now_utc.strftime("%Y%m%d_%H%M%S")
     log_path = LOGS_DIR / f"fetch_media_{timestamp}.log"
 
     mode_label = "audio-only (mp3)" if args.audio_only else "video (best video+audio)"
@@ -248,6 +395,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Output template: {OUTPUT_TEMPLATE}")
     print(f"Log file: {log_path.relative_to(WORKSPACE_ROOT)}")
 
+    meta_records: list[dict[str, str]] = []
     with log_path.open("w", encoding="utf-8") as log_file:
         log_file.write(f"# fetch_media.py run at {timestamp} UTC\n")
         log_file.write(f"# Command: {shlex.join(cmd)}\n\n")
@@ -263,12 +411,51 @@ def main(argv: list[str] | None = None) -> int:
         )
         assert process.stdout is not None
         for line in process.stdout:
+            log_file.write(line)
+            if parsed_meta := parse_meta_line(line):
+                meta_records.append(parsed_meta)
+                continue
             sys.stdout.write(line)
             sys.stdout.flush()
-            log_file.write(line)
         return_code = process.wait()
 
         log_file.write(f"\n# Exit code: {return_code}\n")
+
+    if return_code == 0 and args.note is not None:
+        fallback_date = now_utc.strftime("%Y-%m-%d")
+        capture_label = format_capture_label(
+            audio_only=args.audio_only,
+            duration=normalized_duration,
+            section=validated_section,
+        )
+        if meta_records:
+            for meta in meta_records:
+                filename = Path(meta["filepath"]).name
+                stream_date = format_stream_date(
+                    meta.get("release_date"),
+                    meta.get("upload_date"),
+                    fallback_date,
+                )
+                streamer_title = format_streamer_title(
+                    meta.get("uploader"),
+                    meta.get("title"),
+                    fallback=Path(filename).stem,
+                )
+                update_index_file(
+                    stream_date=stream_date,
+                    note=args.note,
+                    streamer_title=streamer_title,
+                    capture=capture_label,
+                    source_url=url,
+                    filename=filename,
+                )
+            print(f"Updated index: {INDEX_FILE.relative_to(WORKSPACE_ROOT)}")
+        else:
+            print(
+                "Warning: download succeeded but yt-dlp emitted no post-move filename; "
+                "01_inbox/INDEX.md was not updated.",
+                file=sys.stderr,
+            )
 
     return return_code
 

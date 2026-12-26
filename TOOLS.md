@@ -1,0 +1,56 @@
+# Axiom Audio & Clipping Tools
+
+Deterministic local wrappers for low-token, audio-first live clipping and lossless trimming on top of the ICM folder structure.
+
+## How It Works
+- **Agent as orchestrator:** Rather than rewriting `yt-dlp` or `ffmpeg` commands from scratch every session, the agent calls small local scripts in `_tools/` and routes via [MAP.md](MAP.md) and scoped `CONTEXT.md` files.
+- **Non-destructive by default:** Original captures are never overwritten, and heavy media files and logs stay gitignored.
+- **Relative paths only:** [MAP.md](MAP.md) references relative folder paths so the workflow behaves the same regardless of the active branch.
+
+## Tools
+
+### 1. [`_tools/fetch_media.py`](_tools/fetch_media.py)
+Wraps `.venv/bin/yt-dlp` and `ffmpeg` with `--no-overwrites --no-post-overwrites`, timed live capture (`--duration`), VOD section clipping (`--section`), and automatic [01_inbox/INDEX.md](01_inbox/INDEX.md) logging (`--note`).
+
+```bash
+# Audio-only MP3 with automatic INDEX.md logging (auto-approved)
+python3 _tools/fetch_media.py --url "<URL>" --audio-only --note "<short description>"
+
+# Timed live-stream capture (e.g., 5 minutes, audio-only)
+python3 _tools/fetch_media.py --url "<LIVE_URL>" --audio-only --duration 5m --note "<short description>"
+
+# Clip a specific range from a finished VOD
+python3 _tools/fetch_media.py --url "<VOD_URL>" --audio-only --section "*00:01:00-00:06:00" --note "<short description>"
+
+# Full video + audio merge (gated: requires review per AGENTS.md)
+python3 _tools/fetch_media.py --url "<URL>" --video --note "<short description>"
+```
+
+- **Output template:** `01_inbox/%(uploader)s - %(title)s [%(id)s].%(ext)s`
+- **Logs:** `logs/fetch_media_<YYYYMMDD_HHMMSS>.log` (gitignored)
+
+### 2. [`_tools/trim_media.py`](_tools/trim_media.py)
+Wraps `/usr/bin/ffmpeg` (`-ss` before `-i`, `-c copy`, `-n`) for instant lossless trimming inside `01_inbox/` without altering raw source files, optionally logging or updating notes in [01_inbox/INDEX.md](01_inbox/INDEX.md).
+
+```bash
+# Keep 00:01:20 through 00:02:35 and log to INDEX.md (auto-approved)
+python3 _tools/trim_media.py --input "01_inbox/<clip>.mp3" --start 00:01:20 --end 00:02:35 --note "<short description>"
+
+# Keep 1 minute starting at 120s with a custom filename suffix
+python3 _tools/trim_media.py --input "01_inbox/<clip>.mp3" --start 120 --duration 1m --suffix _hook --note "<short description>"
+```
+
+- **Output naming:** `<stem><suffix><ext>` inside `01_inbox/` (default suffix: `_trim`)
+- **Logs:** `logs/trim_media_<YYYYMMDD_HHMMSS>.log` (gitignored)
+
+## Clip Index Contract ([`01_inbox/INDEX.md`](01_inbox/INDEX.md))
+Tracked in Git while heavy media stays gitignored. Columns:
+
+`| Stream Date | Notes / Description | Streamer / Title | Capture | Source URL | File in 01_inbox/ |`
+
+- **`Stream Date`:** Date the stream originally aired (`YYYY-MM-DD`), not the date it was clipped or trimmed.
+- **`trim_media.py --note`** automatically inherits `Stream Date`, `Streamer / Title`, and `Source URL` from the parent clip row.
+
+## Approval Policy Summary ([`AGENTS.md`](AGENTS.md))
+- **Auto-approved:** `_tools/fetch_media.py --audio-only` and `_tools/trim_media.py` (including `01_inbox/INDEX.md` updates).
+- **Gated (`Request Review`):** `_tools/fetch_media.py --video` (or full video downloads), moving/deleting files, modifying `_tools/` or `04_presets/`, and any `git commit` or `git push`.
