@@ -29,14 +29,15 @@ Defines folder boundaries, pipeline stages, and Git tracking contracts for `/hom
 The `icm-architect` skill files ([SKILL.md](SKILL.md), [README.md](README.md), [LICENSE](LICENSE), `assets/`, `references/`, `scripts/`) remain untouched at the repository root as methodology reference and templates.
 
 ## Available Tools
-- [**`_tools/fetch_media.py`**](_tools/fetch_media.py) — Downloads YouTube or Twitch media into `01_inbox/` using `.venv/bin/yt-dlp` and `ffmpeg` with `--no-overwrites` (output template: `01_inbox/%(uploader)s - %(title)s [%(id)s].%(ext)s`; run logs written to `logs/`).
+See [TOOLS.md](TOOLS.md) for the high-level workflow overview.
+- [**`_tools/fetch_media.py`**](_tools/fetch_media.py) — Downloads YouTube or Twitch media into `01_inbox/` using `.venv/bin/yt-dlp` and `ffmpeg` with `--no-overwrites` (output template: `01_inbox/%(uploader)s - %(title)s [%(id)s].%(ext)s`; run logs written to `logs/`; optional `--note` auto-logs to [01\_inbox/INDEX.md](01_inbox/INDEX.md)).
   - Best video + audio merged (default):
     ```bash
     python3 _tools/fetch_media.py --url "<youtube-or-twitch-url>" --video
     ```
-  - Best-quality MP3 audio extraction:
+  - Best-quality MP3 audio extraction with index note:
     ```bash
-    python3 _tools/fetch_media.py --url "<youtube-or-twitch-url>" --audio-only
+    python3 _tools/fetch_media.py --url "<youtube-or-twitch-url>" --audio-only --note "<short description>"
     ```
   - Timed live-stream capture (`--duration`, accepts seconds, `5m`, or `HH:MM:SS`):
     ```bash
