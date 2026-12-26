@@ -70,4 +70,5 @@ Losslessly trims a raw clip inside `01_inbox/` using `/usr/bin/ffmpeg` (`-ss` be
   ```
 
 ## Check
-Human approval is required before creating, modifying, or deleting any script in `_tools/` (unless an explicit override tag is provided).
+- **Script changes:** Human approval (`Request Review`) is required before creating, modifying, or deleting any script in `_tools/` (unless an explicit override tag is provided).
+- **Execution gates:** Per [../AGENTS.md](../AGENTS.md), running `fetch_media.py --audio-only` and `trim_media.py` (including `01_inbox/INDEX.md` updates) is auto-approved; running `fetch_media.py --video` (or any full video download) still requires review.
