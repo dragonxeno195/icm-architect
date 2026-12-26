@@ -1,0 +1,27 @@
+# Heavy audio & video media binaries (kept local, never committed)
+*.wav
+*.mp3
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.flac
+*.m4a
+
+# Secrets & credentials
+.env
+.env.*
+*.key
+*.pem
+
+# Runtime logs
+logs/*.log
+
+# Python artifacts & local virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+
+# Always keep ICM scaffolding files tracked
+!**/.gitkeep
+!**/CONTEXT.md
