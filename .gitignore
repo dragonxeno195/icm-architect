@@ -22,6 +22,11 @@ __pycache__/
 *.py[cod]
 .venv/
 
+# Local working roadmap / agent notes & clip index (not tracked in Git)
+TODO.md
+todo.md
+01_inbox/INDEX.md
+
 # Always keep ICM scaffolding files tracked
 !**/.gitkeep
 !**/CONTEXT.md

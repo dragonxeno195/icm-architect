@@ -16,8 +16,8 @@ Entry point for any AI agent operating inside `/home/aiagent/workspace`.
 
 ## Execution & Approval Policy (Human-in-the-Loop)
 - **Auto-Approved (no review pause needed):**
-  - `python3 _tools/fetch_media.py` when run with `--audio-only` (and logging the new entry to [01_inbox/INDEX.md](01_inbox/INDEX.md)).
-  - `python3 _tools/trim_media.py` for trimming existing files inside `01_inbox/` (writes a new file with `-n` and never overwrites the original) and updating notes in [01_inbox/INDEX.md](01_inbox/INDEX.md).
+  - `python3 _tools/fetch_media.py` when run with `--audio-only` (and logging the new entry to local gitignored `01_inbox/INDEX.md`).
+  - `python3 _tools/trim_media.py` for trimming existing files inside `01_inbox/` (writes a new file with `-n` and never overwrites the original) and updating notes in local gitignored `01_inbox/INDEX.md`.
 - **Gated (`Request Review` required by default):** Pause and wait for explicit user approval before:
   1. Running `python3 _tools/fetch_media.py --video` (or any full video download).
   2. Moving, renaming, or overwriting files between pipeline stages.
