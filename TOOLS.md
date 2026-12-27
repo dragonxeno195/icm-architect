@@ -44,7 +44,7 @@ python3 _tools/trim_media.py --input "01_inbox/<clip>.mp3" --start 120 --duratio
 - **Logs:** `logs/trim_media_<YYYYMMDD_HHMMSS>.log` (gitignored)
 
 ## Clip Index Contract ([`01_inbox/INDEX.md`](01_inbox/INDEX.md))
-Tracked in Git while heavy media stays gitignored. Columns:
+Kept local and gitignored (schema documented in docs/templates) so downloaded video titles and URLs stay out of public Git history. Columns:
 
 `| Stream Date | Notes / Description | Streamer / Title | Capture | Source URL | File in 01_inbox/ |`
 
@@ -54,3 +54,9 @@ Tracked in Git while heavy media stays gitignored. Columns:
 ## Approval Policy Summary ([`AGENTS.md`](AGENTS.md))
 - **Auto-approved:** `_tools/fetch_media.py --audio-only` and `_tools/trim_media.py` (including `01_inbox/INDEX.md` updates).
 - **Gated (`Request Review`):** `_tools/fetch_media.py --video` (or full video downloads), moving/deleting files, modifying `_tools/` or `04_presets/`, and any `git commit` or `git push`.
+
+## Media Policy
+Heavy media binaries (`.mp3`, `.wav`, `.mp4`, etc.), logs, and local captures in `01_inbox/` are excluded via `.gitignore`. Track only scripts, documentation, and lightweight templates.
+
+## Responsible Use
+These tools are intended for workflows that follow applicable platform terms of service and creator guidelines. If you are a rights holder or creator and have a concern about any repository content, open an issue or reach out to request removal.

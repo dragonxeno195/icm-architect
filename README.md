@@ -48,3 +48,9 @@ Then ask your agent to "ICM this", "structure this for agents", or "build me a w
 MIT licensed, like the protocol it serves.
 
  **Axiom Audio Tools:** See [`TOOLS.md`](TOOLS.md) for the `fetch_media.py` / `trim_media.py` pipeline, `01_inbox/INDEX.md` layout, and `AGENTS.md` approval rules.
+
+## Media Policy
+Heavy media binaries (`.mp3`, `.wav`, `.mp4`, etc.), logs, and local captures in `01_inbox/` are excluded via `.gitignore`. Track only scripts, documentation, and lightweight templates.
+
+## Responsible Use
+These tools are intended for workflows that follow applicable platform terms of service and creator guidelines. If you are a rights holder or creator and have a concern about any repository content, open an issue or reach out to request removal.
