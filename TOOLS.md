@@ -81,3 +81,9 @@ Kept local and gitignored (empty tracked schema in [`01_inbox/INDEX.template.md`
 ## Approval Policy Summary ([`AGENTS.md`](AGENTS.md))
 - **Auto-approved:** `_tools/fetch_media.py --audio-only` and `_tools/trim_media.py` (including `01_inbox/INDEX.md` updates).
 - **Gated (`Request Review`):** `_tools/fetch_media.py --video` (or full video downloads), moving/deleting files, modifying `_tools/` or `04_presets/`, and any `git commit` or `git push`.
+
+## Media Policy
+Heavy media binaries (`.mp3`, `.wav`, `.mp4`, etc.), logs, and local captures in `01_inbox/` are excluded via `.gitignore`. Track only scripts, documentation, and lightweight templates.
+
+## Responsible Use
+These tools are intended for workflows that follow applicable platform terms of service and creator guidelines. If you are a rights holder or creator and have a concern about any repository content, open an issue or reach out to request removal.
