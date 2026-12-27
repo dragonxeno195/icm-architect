@@ -18,7 +18,7 @@ Defines folder boundaries, pipeline stages, and Git tracking contracts for `/hom
 | Folder | Role | Contract | Git Tracking |
 |---|---|---|---|
 | `_tools/` | Factory (code) | [\_tools/CONTEXT.md](_tools/CONTEXT.md) | Tracked (Python & `ffmpeg` scripts, `.gitkeep`, `CONTEXT.md`) |
-| `01_inbox/` | Product (raw input) | [01\_inbox/CONTEXT.md](01_inbox/CONTEXT.md) | Media ignored; `.gitkeep`, `CONTEXT.md` & [INDEX.md](01_inbox/INDEX.md) tracked |
+| `01_inbox/` | Product (raw input) | [01\_inbox/CONTEXT.md](01_inbox/CONTEXT.md) | Media & local `INDEX.md` ignored; `.gitkeep`, `CONTEXT.md` & [INDEX.template.md](01_inbox/INDEX.template.md) tracked |
 | `02_stems/` | Product (stage 2) | [02\_stems/CONTEXT.md](02_stems/CONTEXT.md) | Media ignored; `.gitkeep` & `CONTEXT.md` tracked |
 | `03_beats/` | Product (stage 3) | [03\_beats/CONTEXT.md](03_beats/CONTEXT.md) | Media ignored; `.gitkeep` & `CONTEXT.md` tracked |
 | `04_presets/` | Factory (config) | [04\_presets/CONTEXT.md](04_presets/CONTEXT.md) | Tracked (text/JSON/YAML presets, `.gitkeep`, `CONTEXT.md`; heavy binaries ignored) |
@@ -30,7 +30,7 @@ The `icm-architect` skill files ([SKILL.md](SKILL.md), [README.md](README.md), [
 
 ## Available Tools
 See [TOOLS.md](TOOLS.md) for the high-level workflow overview.
-- [**`_tools/fetch_media.py`**](_tools/fetch_media.py) — Downloads YouTube or Twitch media into `01_inbox/` using `.venv/bin/yt-dlp` and `ffmpeg` with `--no-overwrites` (output template: `01_inbox/%(uploader)s - %(title)s [%(id)s].%(ext)s`; run logs written to `logs/`; optional `--note` auto-logs to [01\_inbox/INDEX.md](01_inbox/INDEX.md)).
+- [**`_tools/fetch_media.py`**](_tools/fetch_media.py) — Downloads YouTube or Twitch media into `01_inbox/` using `.venv/bin/yt-dlp` and `ffmpeg` with `--no-overwrites` (output template: `01_inbox/%(uploader)s - %(title)s [%(id)s].%(ext)s`; run logs written to `logs/`; optional `--note` auto-logs to local gitignored `01_inbox/INDEX.md`).
   - Best video + audio merged (default):
     ```bash
     python3 _tools/fetch_media.py --url "<youtube-or-twitch-url>" --video
@@ -47,7 +47,7 @@ See [TOOLS.md](TOOLS.md) for the high-level workflow overview.
     ```bash
     python3 _tools/fetch_media.py --url "https://www.youtube.com/watch?v=<id>" --section "*00:01:00-00:06:00" --audio-only
     ```
-- [**`_tools/trim_media.py`**](_tools/trim_media.py) — Losslessly trims a clip inside `01_inbox/` via `/usr/bin/ffmpeg` (`-ss` before `-i`, `-c copy`, `-n` never overwrite), writing `<stem><suffix><ext>` and optionally updating [01\_inbox/INDEX.md](01_inbox/INDEX.md) via `--note`.
+- [**`_tools/trim_media.py`**](_tools/trim_media.py) — Losslessly trims a clip inside `01_inbox/` via `/usr/bin/ffmpeg` (`-ss` before `-i`, `-c copy`, `-n` never overwrite), writing `<stem><suffix><ext>` and optionally updating local gitignored `01_inbox/INDEX.md` via `--note`.
   - Trim from `--start` to `--end`:
     ```bash
     python3 _tools/trim_media.py --input "01_inbox/<clip>.mp3" --start 00:02:00 --end 00:04:00 --note "trimmed highlight"
@@ -56,6 +56,10 @@ See [TOOLS.md](TOOLS.md) for the high-level workflow overview.
     ```bash
     python3 _tools/trim_media.py --input "01_inbox/<clip>.mp4" --start 120 --duration 1m --suffix _hook
     ```
+- [**`_tools/clean_audio.py`**](_tools/clean_audio.py) — Modular, non-destructive audio cleaner (`--cut-pauses`, `--strip-tts` hook/stub, `--spikes extract|remove`, `--dry-run`, `-n` never overwrite).
+  ```bash
+  python3 _tools/clean_audio.py --input "01_inbox/<clip>.mp3" --cut-pauses --spikes remove --dry-run
+  ```
 
 ## Boundaries & Gates
 - **Raw protection:** Files in `01_inbox/` are immutable source inputs—never delete or overwrite them.

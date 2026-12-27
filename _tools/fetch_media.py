@@ -26,6 +26,8 @@ INDEX_FILE = INBOX_DIR / "INDEX.md"
 LOGS_DIR = WORKSPACE_ROOT / "logs"
 OUTPUT_TEMPLATE = "01_inbox/%(uploader)s - %(title)s [%(id)s].%(ext)s"
 ALLOWED_DOMAINS = ("youtube.com", "youtu.be", "twitch.tv")
+YOUTUBE_DOMAINS = ("youtube.com", "youtu.be")
+HLS_AUDIO_FALLBACK_FORMAT = "234/ba[protocol*=m3u8]/ba"
 META_PREFIX = "__AXIOM_META__"
 META_PRINT_TEMPLATE = (
     f"after_move:{META_PREFIX}%(filepath)s\t%(uploader)s\t%(title)s\t"
@@ -131,6 +133,32 @@ def check_dependencies() -> str:
     return ffmpeg_path
 
 
+def is_youtube_url(url: str) -> bool:
+    """Return True if the URL points to a YouTube domain."""
+    host = (urlparse(url.strip()).hostname or "").lower()
+    return any(
+        host == domain or host.endswith(f".{domain}")
+        for domain in YOUTUBE_DOMAINS
+    )
+
+
+def should_fallback_to_hls(
+    url: str,
+    audio_only: bool,
+    section: str | None,
+    explicit_format: str | None,
+    return_code: int,
+    output_text: str,
+) -> bool:
+    """Return True when a failed audio-only YouTube VOD section should retry via HLS 234."""
+    if return_code == 0 or not audio_only or section is None:
+        return False
+    if explicit_format is not None or not is_youtube_url(url):
+        return False
+    lowered = output_text.lower()
+    return any(token in lowered for token in ("403", "forbidden", "ffmpeg exited"))
+
+
 def build_command(
     url: str,
     audio_only: bool,
@@ -138,6 +166,7 @@ def build_command(
     duration: str | None = None,
     section: str | None = None,
     emit_meta: bool = False,
+    format_spec: str | None = None,
 ) -> list[str]:
     """Build the yt-dlp command with non-overwrite protections."""
     if duration is not None and section is not None:
@@ -153,10 +182,14 @@ def build_command(
         str(WORKSPACE_ROOT / OUTPUT_TEMPLATE),
     ]
 
+    cleaned_format = format_spec.strip() if format_spec and format_spec.strip() else None
+    if cleaned_format:
+        cmd.extend(["-f", cleaned_format])
+    elif not audio_only:
+        cmd.extend(["-f", "bv*+ba/b"])
+
     if audio_only:
         cmd.extend(["-x", "--audio-format", "mp3", "--audio-quality", "0"])
-    else:
-        cmd.extend(["-f", "bv*+ba/b"])
 
     if duration is not None:
         normalized_duration = parse_duration(duration)
@@ -207,9 +240,15 @@ def format_capture_label(
     audio_only: bool,
     duration: str | None = None,
     section: str | None = None,
+    format_used: str | None = None,
+    used_hls_fallback: bool = False,
 ) -> str:
     """Summarize capture flags for the Capture column in INDEX.md."""
     mode = "`--audio-only` MP3" if audio_only else "`--video`"
+    if used_hls_fallback:
+        mode = f"{mode}, HLS fallback `234`"
+    elif format_used and format_used.strip():
+        mode = f"{mode}, fmt `{format_used.strip()}`"
     if duration:
         return f"`--duration {duration}` ({mode})"
     if section:
@@ -350,11 +389,45 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--format",
+        dest="format_spec",
+        default=None,
+        help=(
+            "Optional yt-dlp format selector override "
+            "(e.g. '234' or '234/ba[protocol*=m3u8]/ba')."
+        ),
+    )
+    parser.add_argument(
         "--note",
         default=None,
         help="Optional description to log automatically into 01_inbox/INDEX.md.",
     )
     return parser.parse_args(argv)
+
+
+def run_ytdlp(cmd: list[str], log_file) -> tuple[int, list[dict[str, str]], str]:
+    """Execute yt-dlp, streaming output to stdout and log_file while capturing metadata."""
+    meta_records: list[dict[str, str]] = []
+    captured_lines: list[str] = []
+    process = subprocess.Popen(
+        cmd,
+        cwd=str(WORKSPACE_ROOT),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    assert process.stdout is not None
+    for line in process.stdout:
+        log_file.write(line)
+        captured_lines.append(line)
+        if parsed_meta := parse_meta_line(line):
+            meta_records.append(parsed_meta)
+            continue
+        sys.stdout.write(line)
+        sys.stdout.flush()
+    return_code = process.wait()
+    return return_code, meta_records, "".join(captured_lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -369,6 +442,11 @@ def main(argv: list[str] | None = None) -> int:
         validated_section = (
             validate_section(args.section) if args.section is not None else None
         )
+        explicit_format = (
+            args.format_spec.strip()
+            if args.format_spec and args.format_spec.strip()
+            else None
+        )
         cmd = build_command(
             url=url,
             audio_only=args.audio_only,
@@ -376,6 +454,7 @@ def main(argv: list[str] | None = None) -> int:
             duration=normalized_duration,
             section=validated_section,
             emit_meta=args.note is not None,
+            format_spec=explicit_format,
         )
     except (ValueError, FileNotFoundError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -388,6 +467,8 @@ def main(argv: list[str] | None = None) -> int:
 
     mode_label = "audio-only (mp3)" if args.audio_only else "video (best video+audio)"
     print(f"Mode: {mode_label}")
+    if explicit_format is not None:
+        print(f"Format: {explicit_format}")
     if normalized_duration is not None:
         print(f"Live capture duration: {normalized_duration}")
     if validated_section is not None:
@@ -395,29 +476,43 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Output template: {OUTPUT_TEMPLATE}")
     print(f"Log file: {log_path.relative_to(WORKSPACE_ROOT)}")
 
-    meta_records: list[dict[str, str]] = []
+    used_hls_fallback = False
     with log_path.open("w", encoding="utf-8") as log_file:
         log_file.write(f"# fetch_media.py run at {timestamp} UTC\n")
         log_file.write(f"# Command: {shlex.join(cmd)}\n\n")
         log_file.flush()
 
-        process = subprocess.Popen(
-            cmd,
-            cwd=str(WORKSPACE_ROOT),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-        )
-        assert process.stdout is not None
-        for line in process.stdout:
-            log_file.write(line)
-            if parsed_meta := parse_meta_line(line):
-                meta_records.append(parsed_meta)
-                continue
-            sys.stdout.write(line)
-            sys.stdout.flush()
-        return_code = process.wait()
+        return_code, meta_records, combined_output = run_ytdlp(cmd, log_file)
+
+        if should_fallback_to_hls(
+            url=url,
+            audio_only=args.audio_only,
+            section=validated_section,
+            explicit_format=explicit_format,
+            return_code=return_code,
+            output_text=combined_output,
+        ):
+            fallback_msg = (
+                "[fallback] Audio-only VOD section failed (403/seek error); "
+                f"retrying with HLS audio format '{HLS_AUDIO_FALLBACK_FORMAT}' "
+                "(--download-sections + mp3)..."
+            )
+            print(fallback_msg)
+            fallback_cmd = build_command(
+                url=url,
+                audio_only=True,
+                ffmpeg_path=ffmpeg_path,
+                duration=normalized_duration,
+                section=validated_section,
+                emit_meta=args.note is not None,
+                format_spec=HLS_AUDIO_FALLBACK_FORMAT,
+            )
+            log_file.write(f"\n# {fallback_msg}\n")
+            log_file.write(f"# Fallback command: {shlex.join(fallback_cmd)}\n\n")
+            log_file.flush()
+
+            return_code, meta_records, _ = run_ytdlp(fallback_cmd, log_file)
+            used_hls_fallback = True
 
         log_file.write(f"\n# Exit code: {return_code}\n")
 
@@ -427,6 +522,8 @@ def main(argv: list[str] | None = None) -> int:
             audio_only=args.audio_only,
             duration=normalized_duration,
             section=validated_section,
+            format_used=explicit_format,
+            used_hls_fallback=used_hls_fallback,
         )
         if meta_records:
             for meta in meta_records:

@@ -24,7 +24,8 @@ Downloads YouTube or Twitch media into `01_inbox/` via `.venv/bin/yt-dlp` and `f
   - `--audio-only`: extract best-quality MP3 (`-x --audio-format mp3 --audio-quality 0`)
   - `--duration <LEN>` (optional): timed live-stream capture (accepts seconds like `300`, units like `5m`, or `HH:MM:SS` like `00:05:00`); passes `--hls-use-mpegts --downloader ffmpeg --downloader-args "ffmpeg_i:-t <HH:MM:SS>"`
   - `--section <RANGE>` (optional): clip a finished VOD/video range via `--download-sections` (e.g. `*00:01:00-00:06:00`); mutually exclusive with `--duration`
-  - `--note <TEXT>` (optional): appends or updates the downloaded clip's row in [../01\_inbox/INDEX.md](../01_inbox/INDEX.md) using `Stream Date` from stream metadata
+  - `--format <SPEC>` (optional): override `yt-dlp` format selector (e.g. `234`); audio-only YouTube `--section` runs also automatically fall back to HLS `234/ba[protocol*=m3u8]/ba` on `403`/seek failure
+  - `--note <TEXT>` (optional): appends or updates the downloaded clip's row in local gitignored `01_inbox/INDEX.md` (schema in [../01\_inbox/INDEX.template.md](../01_inbox/INDEX.template.md)) using `Stream Date` from stream metadata
 - **Output template:** `01_inbox/%(uploader)s - %(title)s [%(id)s].%(ext)s`
 - **Logs:** Writes full command output to `logs/fetch_media_<YYYYMMDD_HHMMSS>.log`.
 - **Examples (run from `/home/aiagent/workspace`):**
@@ -56,7 +57,7 @@ Losslessly trims a raw clip inside `01_inbox/` using `/usr/bin/ffmpeg` (`-ss` be
   - `--end <TS>` (optional): end timestamp in the source file (`-to`); mutually exclusive with `--duration`
   - `--duration <LEN>` (optional): length to keep after `--start` (`60`, `1m`, `00:01:00`), passed as `-t`; mutually exclusive with `--end`
   - `--suffix <STR>` (default `_trim`): output filename suffix inside `01_inbox/`
-  - `--note <TEXT>` (optional): appends or updates the description for the trimmed file in [../01\_inbox/INDEX.md](../01_inbox/INDEX.md)
+  - `--note <TEXT>` (optional): appends or updates the description for the trimmed file in local gitignored `01_inbox/INDEX.md` (schema in [../01\_inbox/INDEX.template.md](../01_inbox/INDEX.template.md))
 - **Logs:** Writes `ffmpeg` output to `logs/trim_media_<YYYYMMDD_HHMMSS>.log`.
 - **Examples (run from `/home/aiagent/workspace`):**
   ```bash
@@ -68,6 +69,18 @@ Losslessly trims a raw clip inside `01_inbox/` using `/usr/bin/ffmpeg` (`-ss` be
 
   # Drop the first 45s and keep everything through the end of the clip
   python3 _tools/trim_media.py --input "01_inbox/<clip>.mp3" --start 45
+  ```
+
+### `clean_audio.py`
+Modular, non-destructive audio cleaner using stdlib Python and `/usr/bin/ffmpeg` (`-n`, never overwrites originals). Each filter is independently selectable (`--cut-pauses`, `--strip-tts`, `--spikes extract|remove`), with `--dry-run` to preview commands.
+
+- **Logs:** Writes diagnostics to `logs/clean_audio_<YYYYMMDD_HHMMSS>.log` (skipped on `--dry-run`).
+- **TTS Note:** `--strip-tts` provides a stub notice explaining that reliable automatic TTS detection requires Phase 2 ASR/diarization, plus a `--tts-ranges` hook for explicit JSON or `start-end` cuts.
+- **Examples (run from `/home/aiagent/workspace`):**
+  ```bash
+  python3 _tools/clean_audio.py --input "01_inbox/<clip>.mp3" --cut-pauses --dry-run
+  python3 _tools/clean_audio.py --input "01_inbox/<clip>.mp3" --spikes remove --spike-target-db -12
+  python3 _tools/clean_audio.py --input "01_inbox/<clip>.mp3" --spikes extract --spike-db -6 --suffix _spikes
   ```
 
 ## Check

@@ -10,7 +10,7 @@ Deterministic local wrappers for low-token, audio-first live clipping and lossle
 ## Tools
 
 ### 1. [`_tools/fetch_media.py`](_tools/fetch_media.py)
-Wraps `.venv/bin/yt-dlp` and `ffmpeg` with `--no-overwrites --no-post-overwrites`, timed live capture (`--duration`), VOD section clipping (`--section`), and automatic [01_inbox/INDEX.md](01_inbox/INDEX.md) logging (`--note`).
+Wraps `.venv/bin/yt-dlp` and `ffmpeg` with `--no-overwrites --no-post-overwrites`, timed live capture (`--duration`), VOD section clipping (`--section`), optional `--format` override, automatic HLS audio fallback (`234/ba[protocol*=m3u8]/ba`) when YouTube audio-only `--section` requests hit a `403`/seek error, and automatic local `01_inbox/INDEX.md` logging (`--note`).
 
 ```bash
 # Audio-only MP3 with automatic INDEX.md logging (auto-approved)
@@ -30,7 +30,7 @@ python3 _tools/fetch_media.py --url "<URL>" --video --note "<short description>"
 - **Logs:** `logs/fetch_media_<YYYYMMDD_HHMMSS>.log` (gitignored)
 
 ### 2. [`_tools/trim_media.py`](_tools/trim_media.py)
-Wraps `/usr/bin/ffmpeg` (`-ss` before `-i`, `-c copy`, `-n`) for instant lossless trimming inside `01_inbox/` without altering raw source files, optionally logging or updating notes in [01_inbox/INDEX.md](01_inbox/INDEX.md).
+Wraps `/usr/bin/ffmpeg` (`-ss` before `-i`, `-c copy`, `-n`) for instant lossless trimming inside `01_inbox/` without altering raw source files, optionally logging or updating notes in local `01_inbox/INDEX.md`.
 
 ```bash
 # Keep 00:01:20 through 00:02:35 and log to INDEX.md (auto-approved)
@@ -43,8 +43,35 @@ python3 _tools/trim_media.py --input "01_inbox/<clip>.mp3" --start 120 --duratio
 - **Output naming:** `<stem><suffix><ext>` inside `01_inbox/` (default suffix: `_trim`)
 - **Logs:** `logs/trim_media_<YYYYMMDD_HHMMSS>.log` (gitignored)
 
-## Clip Index Contract ([`01_inbox/INDEX.md`](01_inbox/INDEX.md))
-Tracked in Git while heavy media stays gitignored. Columns:
+### 3. [`_tools/clean_audio.py`](_tools/clean_audio.py)
+Modular, non-destructive audio cleaner powered by stdlib Python and `/usr/bin/ffmpeg` (`-n`, never overwrites originals). Run none, one, any combination, or all filters independently, and preview commands with `--dry-run`.
+
+```bash
+# Preview CapCut-style long pause removal without writing files
+python3 _tools/clean_audio.py --input "01_inbox/<clip>.mp3" --cut-pauses --silence-db -35 --min-pause 0.7 --dry-run
+
+# Tame loud spikes for music/vocal prep (compressor + lookahead limiter)
+python3 _tools/clean_audio.py --input "01_inbox/<clip>.mp3" --spikes remove --spike-db -6 --spike-target-db -12
+
+# Isolate loud spikes into one compilation clip (two-pass peak scan + trim/concat)
+python3 _tools/clean_audio.py --input "01_inbox/<clip>.mp3" --spikes extract --spike-db -6 --spike-pad 0.5 --suffix _spikes
+
+# TTS removal hook/stub (prints guidance unless --tts-ranges <file> is supplied)
+python3 _tools/clean_audio.py --input "01_inbox/<clip>.mp3" --strip-tts --tts-ranges tts_ranges.txt
+
+# Combine multiple filters in one run
+python3 _tools/clean_audio.py --input "01_inbox/<clip>.mp3" --cut-pauses --spikes remove --dry-run
+```
+
+- **Filters:**
+  - `--cut-pauses`: `silenceremove` with `--silence-db` (default `-35.0`), `--min-pause` (default `0.7`), `--pause-pad` (default `0.15`)
+  - `--strip-tts`: clean hook/stub; pass `--tts-ranges` (JSON or `start-end` text) for explicit cuts while automated TTS detection awaits Phase 2 ASR/diarization
+  - `--spikes {extract,remove}`: `extract` isolates spikes `>= --spike-db` (padded by `--spike-pad`, filtered by `--spike-min-dur`); `remove` tames spikes via `acompressor` + `alimiter` targeting `--spike-target-db`
+- **Output naming:** `<stem><suffix><ext>` alongside input (default suffix: `_clean`), or explicit `--output <PATH>`
+- **Logs:** `logs/clean_audio_<YYYYMMDD_HHMMSS>.log` (gitignored; not written on `--dry-run`)
+
+## Clip Index Contract (`01_inbox/INDEX.md`)
+Kept local and gitignored (empty tracked schema in [`01_inbox/INDEX.template.md`](01_inbox/INDEX.template.md)) so downloaded video titles and URLs stay out of public Git history. Columns:
 
 `| Stream Date | Notes / Description | Streamer / Title | Capture | Source URL | File in 01_inbox/ |`
 
