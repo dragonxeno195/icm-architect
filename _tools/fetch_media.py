@@ -108,6 +108,8 @@ def validate_section(raw: str) -> str:
     value = raw.strip()
     if not value:
         raise ValueError("Section cannot be empty (e.g. '*00:01:00-00:06:00').")
+    if value.startswith("-"):
+        raise ValueError(f"Section cannot start with '-': '{raw}'")
     return value
 
 
@@ -184,6 +186,8 @@ def build_command(
 
     cleaned_format = format_spec.strip() if format_spec and format_spec.strip() else None
     if cleaned_format:
+        if cleaned_format.startswith("-"):
+            raise ValueError(f"Format selector cannot start with '-': '{format_spec}'")
         cmd.extend(["-f", cleaned_format])
     elif not audio_only:
         cmd.extend(["-f", "bv*+ba/b"])
